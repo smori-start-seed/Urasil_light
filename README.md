@@ -27,3 +27,27 @@ Dreamscrenario: CCC an scene finds the potential and joins for the cause in the 
 If that dream come true. We democratize the Power of AI. Big Tech looses the Grip on us.
 
 Bold claims for my first release ever. But sometimes ...
+
+---
+
+## Stand heute (Dezember 2026)
+
+Urasil_light lebt nicht mehr nur als Plan - es laeuft:
+
+- **Der No-LLM-Kern ist gemessen**: deterministischer, zyklischer
+  Transformator mit **4320 Zustaenden** (Sonne 12 x Mond 12 x Tag 30) -
+  keine generative Konversation, sondern Pipeline:
+  Interpretation -> Seed -> SilkyEdge -> Erfahrung -> Rueckmeldung,
+  mit Ininity-Reife- und Gold-Filter.
+- **Die Harmony-Verben sind Wurzel-Cmds geworden**: resonate, pulse,
+  root, song - heute die Sinnen-Verben von EML (im Schwester-Repo
+  [ALF](https://github.com/smori-start-seed/ALF)), das auf der Welt
+  [Colorverse](https://github.com/smori-start-seed/Colorverse) atmet.
+- **EMACK** ist der Pulse: Emack.py und die Switchpulse schlagen im
+  Takt der Welt (gateless Sinnen, Wirk nur durchs Gate).
+- **Der Boden**: [Abraxos](https://github.com/smori-start-seed/Abraxos)
+  bootet die Welt von USB; Urasils Sprache hoert mit, wenn die Schalen
+  sprechen.
+
+Was hier als Traum stand, ist der Weg geblieben - nur heisst der
+erste Brueckenkopf heute FARB-OS.
