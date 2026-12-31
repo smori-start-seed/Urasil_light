@@ -1,7 +1,15 @@
 import time
-import random
 import os
 import math
+import hashlib
+from Gate import darf, zustimmung_einholen, _loggen
+
+
+def _det_noise(seed_str, salt=""):
+    """Deterministischer Pseudo-Zufallswert in [0, 1) aus String-Seed."""
+    h = hashlib.sha256(f"{seed_str}:{salt}".encode()).hexdigest()
+    return int(h[:8], 16) / 0xFFFFFFFF
+
 
 def load_agent_b_instructions(path="data/agent_instructions_b.txt"):
     rules = []
@@ -20,7 +28,7 @@ b_pf = 0.5
 b_rf = 0.5
 b_score = 0.0
 
-def agent_b_react(mood, echo, b_af, b_pf, b_rf):
+def agent_b_react(mood, echo, b_af, b_pf, b_rf, tick=0):
     # Grundbewegung
     if mood == "balanciert":
         # B wird ruhig
@@ -29,10 +37,11 @@ def agent_b_react(mood, echo, b_af, b_pf, b_rf):
         b_rf += (0.5 - b_rf) * 0.05
 
     elif mood == "neugierig":
-        # leichte Exploration
-        b_af += (random.random() - 0.5) * 0.01
-        b_pf += (random.random() - 0.5) * 0.01
-        b_rf += (random.random() - 0.5) * 0.01
+        # leichte Exploration (deterministisch)
+        seed = f"{tick}:neugierig"
+        b_af += (_det_noise(seed, "af") - 0.5) * 0.01
+        b_pf += (_det_noise(seed, "pf") - 0.5) * 0.01
+        b_rf += (_det_noise(seed, "rf") - 0.5) * 0.01
 
     elif mood == "harmonisierend":
         # B synchronisiert sich mit A
@@ -53,10 +62,11 @@ def agent_b_react(mood, echo, b_af, b_pf, b_rf):
         b_rf += (0.5 - rf) * 0.05
 
     elif mood == "erschöpft":
-        # B übernimmt Last → wird aktiver
-        b_af += (random.random() - 0.5) * 0.02
-        b_pf += (random.random() - 0.5) * 0.02
-        b_rf += (random.random() - 0.5) * 0.02
+        # B übernimmt Last → wird aktiver (deterministisch)
+        seed = f"{tick}:erschoepft"
+        b_af += (_det_noise(seed, "af") - 0.5) * 0.02
+        b_pf += (_det_noise(seed, "pf") - 0.5) * 0.02
+        b_rf += (_det_noise(seed, "rf") - 0.5) * 0.02
 
     # Clamping
     b_af = max(0.0, min(1.0, b_af))
@@ -65,7 +75,7 @@ def agent_b_react(mood, echo, b_af, b_pf, b_rf):
 
     return b_af, b_pf, b_rf
 
-def apply_agent_b_rules(rules, mood, b_af, b_pf, b_rf):
+def apply_agent_b_rules(rules, mood, b_af, b_pf, b_rf, tick=0):
     for rule in rules:
         if rule.startswith(f"if mood == \"{mood}\""):
             if "sync_to" in rule:
@@ -76,9 +86,10 @@ def apply_agent_b_rules(rules, mood, b_af, b_pf, b_rf):
 
             elif "explore" in rule:
                 strength = float(rule.split("(")[1].split(")")[0])
-                b_af += (random.random() - 0.5) * strength
-                b_pf += (random.random() - 0.5) * strength
-                b_rf += (random.random() - 0.5) * strength
+                seed = f"{tick}:explore:{mood}"
+                b_af += (_det_noise(seed, "af") - 0.5) * strength
+                b_pf += (_det_noise(seed, "pf") - 0.5) * strength
+                b_rf += (_det_noise(seed, "rf") - 0.5) * strength
 
             elif "follow_agent_a" in rule:
                 factor = float(rule.split("(")[1].split(")")[0])
@@ -100,9 +111,10 @@ def apply_agent_b_rules(rules, mood, b_af, b_pf, b_rf):
 
             elif "take_over" in rule:
                 strength = float(rule.split("(")[1].split(")")[0])
-                b_af += (random.random() - 0.5) * strength
-                b_pf += (random.random() - 0.5) * strength
-                b_rf += (random.random() - 0.5) * strength
+                seed = f"{tick}:takeover:{mood}"
+                b_af += (_det_noise(seed, "af") - 0.5) * strength
+                b_pf += (_det_noise(seed, "pf") - 0.5) * strength
+                b_rf += (_det_noise(seed, "rf") - 0.5) * strength
 
     return b_af, b_pf, b_rf
 
@@ -236,30 +248,45 @@ def standard_lauf(delay=0.1):
     global af, pf, rf, score, tick
     global mutation_strength, last_score
     global b_af, b_pf, b_rf, b_score
+
+    # Gate: Pulse erfordert Zustimmung
+    if not darf("emack-pulse"):
+        if not zustimmung_einholen("emack-pulse", zweck="EMACK Pulse Lauf"):
+            print("[EMACK] Verweigert - kein Pulse ohne Zustimmung.")
+            return
+    _loggen("emack-pulse", "start", erlaubt=True)
+
     try:
         while True:
             tick += 1
 
-            # Action wählen
-            action = random.choice(ACTIONS)
+            # Gate-Prüfung bei jedem Tick (Zustimmung kann abgelaufen sein)
+            if not darf("emack-pulse", schritt=tick):
+                print(f"[EMACK] Gate geschlossen bei Tick {tick} - Pulse stoppt.")
+                break
 
-            # Basis-Delta
-            base_delta = (random.random() - 0.5) * mutation_strength
+            # Action wählen (deterministisch aus tick)
+            action_idx = int(_det_noise(str(tick), "action") * len(ACTIONS)) % len(ACTIONS)
+            action = ACTIONS[action_idx]
 
-            # Action-spezifische Modulation
+            # Basis-Delta (deterministisch)
+            base_delta = (_det_noise(str(tick), "base") - 0.5) * mutation_strength
+
+            # Action-spezifische Modulation (deterministisch)
             if action == "harmonize":
                 # Frequenzen aneinander angleichen
                 mean_f = (af + pf + rf) / 3.0
                 af += (mean_f - af) * 0.1
                 pf += (mean_f - pf) * 0.1
                 rf += (mean_f - rf) * 0.1
-                score_delta = base_delta + 0.01 * (random.random() - 0.4)
+                score_delta = base_delta + 0.01 * (_det_noise(str(tick), "harm") - 0.4)
             elif action == "explore":
-                # Frequenzen stärker streuen
-                af += (random.random() - 0.5) * mutation_strength * 2
-                pf += (random.random() - 0.5) * mutation_strength * 2
-                rf += (random.random() - 0.5) * mutation_strength * 2
-                score_delta = base_delta + (random.random() - 0.5) * 0.02
+                # Frequenzen stärker streuen (deterministisch)
+                seed = str(tick)
+                af += (_det_noise(seed, "exp_af") - 0.5) * mutation_strength * 2
+                pf += (_det_noise(seed, "exp_pf") - 0.5) * mutation_strength * 2
+                rf += (_det_noise(seed, "exp_rf") - 0.5) * mutation_strength * 2
+                score_delta = base_delta + (_det_noise(seed, "exp_score") - 0.5) * 0.02
             elif action == "stabilize":
                 # Frequenzen leicht dämpfen Richtung Mitte
                 af += (0.5 - af) * 0.05
@@ -320,11 +347,11 @@ def standard_lauf(delay=0.1):
             current_echo = echo(af, pf, rf, mutation_strength, score_delta, current_mood)
             print(f"ECHO        : {current_echo}")
 
-            # Agent B reagiert auf Agent A
-            b_af, b_pf, b_rf = apply_agent_b_rules(agent_b_rules, current_mood, b_af, b_pf, b_rf)
+            # Agent B reagiert auf Agent A (deterministisch)
+            b_af, b_pf, b_rf = apply_agent_b_rules(agent_b_rules, current_mood, b_af, b_pf, b_rf, tick)
 
-            # Mini-Score für B
-            b_score_delta = (random.random() - 0.5) * 0.01
+            # Mini-Score für B (deterministisch)
+            b_score_delta = (_det_noise(str(tick), "bscore") - 0.5) * 0.01
             b_score += b_score_delta
 
             # Ausgabe für Agent B
