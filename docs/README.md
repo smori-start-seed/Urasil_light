@@ -97,5 +97,5 @@ Es ist ein **innerer Organismus**, der:
 - sich korrigiert  
 - und sich über Zeit entwickelt  
 
-Ein experimentelles KI‑System, das bewusst **nicht deterministisch**, sondern **organisch** reagiert.
+Ein experimentelles KI-System mit **deterministischem**, zyklischem Verhalten (SHA256-basiert).
 

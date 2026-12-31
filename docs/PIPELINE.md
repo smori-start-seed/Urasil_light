@@ -141,7 +141,7 @@ Die Pipeline macht Urasil_light:
 - wertorientiert  
 - selbstkorrigierend  
 - lernfähig  
-- nicht-deterministisch  
+- deterministisch (SHA256-basiert)  
 
 Jede Antwort ist das Ergebnis eines **inneren Prozesses**, nicht nur einer Funktion.
 

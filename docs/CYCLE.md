@@ -101,7 +101,7 @@ Er basiert auf:
 - internen Zufallskomponenten
 - Identitätszustand
 
-Dadurch entsteht ein **organisches, nicht-deterministisches Verhalten**.
+Dadurch entsteht ein **deterministisches, zyklisches Verhalten** (basierend auf Sonne/Mond/Tag-Zählern).
 
 ---
 
