@@ -1,9 +1,17 @@
 import time
-import random
 import os
 import sys
+import hashlib
 import termios
 import tty
+from Gate import darf, zustimmung_einholen, _loggen
+
+
+def _det_noise(seed_str, salt=""):
+    """Deterministischer Pseudo-Zufallswert in [0, 1) aus String-Seed."""
+    h = hashlib.sha256(f"{seed_str}:{salt}".encode()).hexdigest()
+    return int(h[:8], 16) / 0xFFFFFFFF
+
 
 # Zweiter Agent
 b_af = 0.5
@@ -11,45 +19,40 @@ b_pf = 0.5
 b_rf = 0.5
 b_score = 0.0
 
-def agent_b_react(mood, echo, b_af, b_pf, b_rf):
+def agent_b_react(mood, echo, b_af, b_pf, b_rf, tick=0):
     # Grundbewegung
     if mood == "balanciert":
-        # B wird ruhig
         b_af += (0.5 - b_af) * 0.05
         b_pf += (0.5 - b_pf) * 0.05
         b_rf += (0.5 - b_rf) * 0.05
 
     elif mood == "neugierig":
-        # leichte Exploration
-        b_af += (random.random() - 0.5) * 0.01
-        b_pf += (random.random() - 0.5) * 0.01
-        b_rf += (random.random() - 0.5) * 0.01
+        seed = f"{tick}:neugierig"
+        b_af += (_det_noise(seed, "af") - 0.5) * 0.01
+        b_pf += (_det_noise(seed, "pf") - 0.5) * 0.01
+        b_rf += (_det_noise(seed, "rf") - 0.5) * 0.01
 
     elif mood == "harmonisierend":
-        # B synchronisiert sich mit A
         b_af += (af - b_af) * 0.1
         b_pf += (pf - b_pf) * 0.1
         b_rf += (rf - b_rf) * 0.1
 
     elif mood == "chaotisch":
-        # B zieht sich zurück
         b_af += (0.5 - b_af) * 0.1
         b_pf += (0.5 - b_pf) * 0.1
         b_rf += (0.5 - b_rf) * 0.1
 
     elif mood == "überreizt":
-        # B stabilisiert A durch Gegenbewegung
         b_af += (0.5 - af) * 0.05
         b_pf += (0.5 - pf) * 0.05
         b_rf += (0.5 - rf) * 0.05
 
     elif mood == "erschöpft":
-        # B übernimmt Last → wird aktiver
-        b_af += (random.random() - 0.5) * 0.02
-        b_pf += (random.random() - 0.5) * 0.02
-        b_rf += (random.random() - 0.5) * 0.02
+        seed = f"{tick}:erschoepft"
+        b_af += (_det_noise(seed, "af") - 0.5) * 0.02
+        b_pf += (_det_noise(seed, "pf") - 0.5) * 0.02
+        b_rf += (_det_noise(seed, "rf") - 0.5) * 0.02
 
-    # Clamping
     b_af = max(0.0, min(1.0, b_af))
     b_pf = max(0.0, min(1.0, b_pf))
     b_rf = max(0.0, min(1.0, b_rf))
@@ -57,10 +60,8 @@ def agent_b_react(mood, echo, b_af, b_pf, b_rf):
     return b_af, b_pf, b_rf
 
 def echo(af, pf, rf, mutation_strength, score_delta, mood):
-    # Divergenz der Frequenzen
     divergence = abs(af - pf) + abs(pf - rf) + abs(rf - af)
 
-    # Score-Trend
     if score_delta > 0.01:
         trend = "up"
     elif score_delta < -0.01:
@@ -68,7 +69,6 @@ def echo(af, pf, rf, mutation_strength, score_delta, mood):
     else:
         trend = "flat"
 
-    # Echo-Logik
     if mood == "balanciert":
         return "Ich finde Stabilität."
     if mood == "neugierig":
@@ -82,7 +82,6 @@ def echo(af, pf, rf, mutation_strength, score_delta, mood):
     if mood == "erschöpft":
         return "Ich verliere Energie, stabilisiere mich."
 
-    # Falls keine Stimmung passt, fallback:
     if divergence < 0.2 and trend == "up":
         return "Ich wachse in Harmonie."
     if divergence > 0.4 and trend == "down":
@@ -92,16 +91,10 @@ def echo(af, pf, rf, mutation_strength, score_delta, mood):
     return "Ich beobachte meine Dynamik."
 
 def mood(af, pf, rf, mutation_strength, score_delta):
-    # Frequenz-Harmonie (0 = perfekt)
     harmony = abs(af - pf) + abs(pf - rf) + abs(rf - af)
-
-    # Score-Trend
     trend = score_delta
-
-    # Mutation als Nervosität
     mut = mutation_strength
 
-    # Stimmung bestimmen
     if harmony < 0.15 and mut < 0.02 and trend >= 0:
         return "balanciert"
     if harmony < 0.25 and trend > 0:
@@ -115,19 +108,11 @@ def mood(af, pf, rf, mutation_strength, score_delta):
     return "harmonisierend"
 
 def resonance(af, pf, rf, mutation_strength, score_delta):
-    # Frequenz-Divergenz (0 = perfekt harmonisch)
     divergence = abs(af - pf) + abs(pf - rf) + abs(rf - af)
-
-    # Mutation als Stressfaktor
     mutation_factor = mutation_strength * 5
-
-    # Score-Trend als Stabilitätsfaktor
     score_factor = abs(score_delta) * 20
-
-    # Gesamte Resonanz
     res = divergence + mutation_factor + score_factor
 
-    # Normieren
     if res < 0.3:
         return 1
     elif res < 0.6:
@@ -147,7 +132,7 @@ tick = 0
 mutation_strength = 0.02
 last_score = 0.0
 
-mode = "harmonic"   # Startmodus
+mode = "harmonic"
 
 ACTIONS = ["harmonize", "explore", "stabilize"]
 
@@ -181,7 +166,6 @@ def speak(action, score_delta, mode):
     return ""
 
 def key_pressed():
-    """Nicht-blockierendes Tastaturlesen."""
     fd = sys.stdin.fileno()
     old = termios.tcgetattr(fd)
     try:
@@ -193,9 +177,22 @@ def key_pressed():
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
+
+# Gate: Pulse erfordert Zustimmung
+if not darf("emack-switchpulse"):
+    if not zustimmung_einholen("emack-switchpulse", zweck="EMACK Switch-Pulse Lauf"):
+        print("[EMACK] Verweigert - kein Switch-Pulse ohne Zustimmung.")
+        sys.exit(1)
+_loggen("emack-switchpulse", "start", erlaubt=True)
+
 try:
     while True:
         tick += 1
+
+        # Gate-Prüfung bei jedem Tick
+        if not darf("emack-switchpulse", schritt=tick):
+            print(f"[EMACK] Gate geschlossen bei Tick {tick} - Pulse stoppt.")
+            break
 
         # Tastatur prüfen
         key = key_pressed()
@@ -204,11 +201,12 @@ try:
         elif key == "c":
             mode = "chaotic"
 
-        # Action wählen
-        action = random.choice(ACTIONS)
+        # Action wählen (deterministisch)
+        action_idx = int(_det_noise(str(tick), "action") * len(ACTIONS)) % len(ACTIONS)
+        action = ACTIONS[action_idx]
 
-        # Basis-Delta
-        base_delta = (random.random() - 0.5) * mutation_strength
+        # Basis-Delta (deterministisch)
+        base_delta = (_det_noise(str(tick), "base") - 0.5) * mutation_strength
 
         # Modus beeinflusst Verhalten
         if mode == "harmonic":
@@ -218,33 +216,31 @@ try:
             mode_factor = 2.0
             evo_factor = 1.1
 
-        # Action-spezifische Modulation
+        # Action-spezifische Modulation (deterministisch)
         if action == "harmonize":
             mean_f = (af + pf + rf) / 3.0
             af += (mean_f - af) * 0.1 * mode_factor
             pf += (mean_f - pf) * 0.1 * mode_factor
             rf += (mean_f - rf) * 0.1 * mode_factor
-            score_delta = base_delta + 0.01 * (random.random() - 0.4)
+            score_delta = base_delta + 0.01 * (_det_noise(str(tick), "harm") - 0.4)
         elif action == "explore":
-            af += (random.random() - 0.5) * mutation_strength * mode_factor
-            pf += (random.random() - 0.5) * mutation_strength * mode_factor
-            rf += (random.random() - 0.5) * mutation_strength * mode_factor
-            score_delta = base_delta + (random.random() - 0.5) * 0.02 * mode_factor
+            seed = str(tick)
+            af += (_det_noise(seed, "exp_af") - 0.5) * mutation_strength * mode_factor
+            pf += (_det_noise(seed, "exp_pf") - 0.5) * mutation_strength * mode_factor
+            rf += (_det_noise(seed, "exp_rf") - 0.5) * mutation_strength * mode_factor
+            score_delta = base_delta + (_det_noise(seed, "exp_score") - 0.5) * 0.02 * mode_factor
         elif action == "stabilize":
             af += (0.5 - af) * 0.05 * mode_factor
             pf += (0.5 - pf) * 0.05 * mode_factor
             rf += (0.5 - rf) * 0.05 * mode_factor
             score_delta = base_delta * 0.5
 
-        # Score aktualisieren
         score += score_delta
 
-        # Frequenzen clampen
         af = max(0.0, min(1.0, af))
         pf = max(0.0, min(1.0, pf))
         rf = max(0.0, min(1.0, rf))
 
-        # Mikro-Evolution
         if tick % 50 == 0:
             if score < last_score:
                 mutation_strength *= evo_factor
@@ -255,12 +251,10 @@ try:
 
         os.system("clear")
 
-        # Trend-Symbole
         af_trend = trend_symbol(af - 0.5)
         pf_trend = trend_symbol(pf - 0.5)
         rf_trend = trend_symbol(rf - 0.5)
 
-        # Ausgabe
         print(f"EMACK PULSE  |  TICK {tick:06d}  |  MODE: {mode.upper()}")
         print("-" * 60)
         print(f"AwarenessFreq: {bar(af)} {af:5.3f} {af_trend}")
@@ -275,28 +269,21 @@ try:
         print("-" * 60)
         print("Tasten: [h] harmonisch   |   [c] chaotisch")
 
-        # Resonanz berechnen
         res = resonance(af, pf, rf, mutation_strength, score_delta)
-
-        # Puls erzeugen
         pulse = " ".join(["♥"] * res)
-
         print(f"RESONANZ    : {pulse}")
-        
+
         current_mood = mood(af, pf, rf, mutation_strength, score_delta)
         print(f"STIMMUNG    : {current_mood}")
-        
+
         current_echo = echo(af, pf, rf, mutation_strength, score_delta, current_mood)
         print(f"ECHO        : {current_echo}")
 
-        # Agent B reagiert auf Agent A
-        b_af, b_pf, b_rf = agent_b_react(current_mood, current_echo, b_af, b_pf, b_rf)
+        b_af, b_pf, b_rf = agent_b_react(current_mood, current_echo, b_af, b_pf, b_rf, tick)
 
-        # Mini-Score für B
-        b_score_delta = (random.random() - 0.5) * 0.01
+        b_score_delta = (_det_noise(str(tick), "bscore") - 0.5) * 0.01
         b_score += b_score_delta
 
-        # Ausgabe für Agent B
         print("-" * 60)
         print("AGENT B")
         print(f"B_AF: {bar(b_af)} {b_af:5.3f}")
